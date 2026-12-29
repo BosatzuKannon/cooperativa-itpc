@@ -44,8 +44,10 @@ export {
 export {
   registrarAporteIndividualSchema,
   registrarAportesMensualesSchema,
+  registrarMovimientoReservaSchema,
   type RegistrarAporteIndividualDatos,
   type RegistrarAportesMensualesDatos,
+  type RegistrarMovimientoReservaDatos,
 } from "./aportes";
 
 export {

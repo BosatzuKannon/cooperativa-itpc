@@ -1,4 +1,6 @@
+import { formatearCOP } from "./aportes/formato";
 import { ErrorDominio, ErrorRetiroBloqueado } from "./errors";
+import { TIPOS_MOVIMIENTO_RESERVA } from "./types";
 import type {
   EstadoPrestamo,
   EstadoSocio,
@@ -434,26 +436,9 @@ export function calcularResumenCooperativa(
     interesesCobrados += BigInt(pago.pago_intereses);
   }
 
-  let fondoReserva = BigInt(0);
-  for (const movimiento of datos.movimientosReserva) {
-    assertEnteroSeguro(movimiento.monto, "el movimiento de fondo de reserva");
-    if (
-      (movimiento.tipo_movimiento === "APORTE" ||
-        movimiento.tipo_movimiento === "USO") &&
-      movimiento.monto < 0
-    ) {
-      throw new ErrorDominio(
-        "Los movimientos de tipo APORTE o USO del fondo de reserva deben tener un monto mayor o igual a cero.",
-      );
-    }
-    if (movimiento.tipo_movimiento === "APORTE") {
-      fondoReserva += BigInt(movimiento.monto);
-    } else if (movimiento.tipo_movimiento === "USO") {
-      fondoReserva -= BigInt(movimiento.monto);
-    } else {
-      fondoReserva += BigInt(movimiento.monto);
-    }
-  }
+  const fondoReserva = BigInt(
+    calcularSaldoFondoReserva(datos.movimientosReserva),
+  );
 
   const liquidacionesPagadas = BigInt(datos.liquidacionesRetiroPagadas ?? 0);
   assertEnteroCOPNoNegativo(
@@ -482,6 +467,164 @@ export function calcularResumenCooperativa(
       "el efectivo disponible",
     ),
   };
+}
+
+function assertTipoMovimientoReserva(
+  tipoMovimiento: TipoMovimientoReserva,
+): void {
+  if (
+    !TIPOS_MOVIMIENTO_RESERVA.includes(
+      tipoMovimiento as (typeof TIPOS_MOVIMIENTO_RESERVA)[number],
+    )
+  ) {
+    throw new ErrorDominio(
+      "El tipo de movimiento del fondo de reserva debe ser APORTE, USO o AJUSTE.",
+    );
+  }
+}
+
+export function calcularTotalAportesPersonales(
+  aportes: ReadonlyArray<{ monto: number }>,
+): number {
+  let total = BigInt(0);
+  for (const aporte of aportes) {
+    assertEnteroCOPNoNegativo(aporte.monto, "los aportes personales");
+    total += BigInt(aporte.monto);
+  }
+  return aEnteroSeguro(total, "el total de aportes personales");
+}
+
+export function calcularSaldoFondoReserva(
+  movimientos: ReadonlyArray<{
+    monto: number;
+    tipo_movimiento: TipoMovimientoReserva;
+  }>,
+): number {
+  let saldo = BigInt(0);
+  for (const movimiento of movimientos) {
+    assertTipoMovimientoReserva(movimiento.tipo_movimiento);
+    assertEnteroSeguro(movimiento.monto, "el movimiento del fondo de reserva");
+    if (
+      (movimiento.tipo_movimiento === "APORTE" ||
+        movimiento.tipo_movimiento === "USO") &&
+      movimiento.monto < 0
+    ) {
+      throw new ErrorDominio(
+        "Los movimientos de tipo APORTE o USO del fondo de reserva deben tener un monto mayor o igual a cero.",
+      );
+    }
+    if (movimiento.tipo_movimiento === "USO") {
+      saldo -= BigInt(movimiento.monto);
+    } else {
+      saldo += BigInt(movimiento.monto);
+    }
+  }
+  return aEnteroSeguro(saldo, "el saldo del fondo de reserva");
+}
+
+export function validarMovimientoContraSaldoReserva(
+  movimientosExistentes: ReadonlyArray<{
+    monto: number;
+    tipo_movimiento: TipoMovimientoReserva;
+  }>,
+  tipoMovimiento: TipoMovimientoReserva,
+  monto: number,
+): number {
+  assertTipoMovimientoReserva(tipoMovimiento);
+  assertEnteroSeguro(monto, "el monto del movimiento del fondo de reserva");
+  if (
+    (tipoMovimiento === "APORTE" || tipoMovimiento === "USO") &&
+    monto <= 0
+  ) {
+    throw new ErrorDominio(
+      tipoMovimiento === "APORTE"
+        ? "El monto de un aporte al fondo de reserva debe ser mayor que cero."
+        : "El monto de un uso del fondo de reserva debe ser mayor que cero.",
+    );
+  }
+  if (tipoMovimiento === "AJUSTE" && monto === 0) {
+    throw new ErrorDominio(
+      "El monto de un ajuste al fondo de reserva no puede ser cero.",
+    );
+  }
+
+  const saldoActual = BigInt(
+    calcularSaldoFondoReserva(movimientosExistentes),
+  );
+  const saldoResultante =
+    tipoMovimiento === "USO"
+      ? saldoActual - BigInt(monto)
+      : saldoActual + BigInt(monto);
+
+  if (saldoResultante < BigInt(0)) {
+    throw new ErrorDominio(
+      `El movimiento deja un saldo negativo en el fondo de reserva. El saldo disponible actual es ${formatearCOP(aEnteroSeguro(saldoActual, "el saldo disponible del fondo de reserva"))} y no alcanza para cubrir el valor indicado.`,
+    );
+  }
+
+  return aEnteroSeguro(
+    saldoResultante,
+    "el saldo resultante del fondo de reserva",
+  );
+}
+
+export interface DatosPlanAportesMensuales {
+  anio: number;
+  mes: number;
+  sociosActivosIds: readonly string[];
+  socioIdsSeleccionados: readonly string[];
+  sociosConAporteMensualIds: readonly string[];
+  monto?: number;
+}
+
+export interface PlanAportesMensuales {
+  monto: number;
+  insertarIds: string[];
+  omitidosIds: string[];
+  noActivosIds: string[];
+}
+
+export function planificarAportesMensuales(
+  datos: DatosPlanAportesMensuales,
+): PlanAportesMensuales {
+  assertEnteroSeguro(datos.anio, "el año");
+  if (datos.anio < ANIO_INICIO_COOPERATIVA || datos.anio > 2100) {
+    throw new ErrorDominio(
+      `El año debe estar entre ${ANIO_INICIO_COOPERATIVA} y 2100.`,
+    );
+  }
+  assertEnteroSeguro(datos.mes, "el mes");
+  if (datos.mes < 1 || datos.mes > 12) {
+    throw new ErrorDominio("El mes debe estar entre 1 y 12.");
+  }
+
+  const montoCuota = datos.monto ?? obtenerCuotaMensual(datos.anio);
+  assertEnteroSeguro(montoCuota, "el monto del aporte mensual");
+  if (montoCuota <= 0) {
+    throw new ErrorDominio("El monto del aporte mensual debe ser mayor que cero.");
+  }
+
+  const activos = new Set(datos.sociosActivosIds);
+  const conAporteMensual = new Set(datos.sociosConAporteMensualIds);
+  const procesados = new Set<string>();
+  const insertarIds: string[] = [];
+  const omitidosIds: string[] = [];
+  const noActivosIds: string[] = [];
+
+  for (const socioId of datos.socioIdsSeleccionados) {
+    if (procesados.has(socioId)) continue;
+    procesados.add(socioId);
+
+    if (!activos.has(socioId)) {
+      noActivosIds.push(socioId);
+    } else if (conAporteMensual.has(socioId)) {
+      omitidosIds.push(socioId);
+    } else {
+      insertarIds.push(socioId);
+    }
+  }
+
+  return { monto: montoCuota, insertarIds, omitidosIds, noActivosIds };
 }
 
 export function requierePin(rol: RolUsuario): boolean {
