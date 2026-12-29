@@ -4,6 +4,14 @@ import { renderToString } from "react-dom/server";
 const mocks = vi.hoisted(() => ({
   requerirRolParaRuta: vi.fn(),
   requerirSesion: vi.fn(),
+  getResumenCooperativaAction: vi.fn(),
+  getMisAportesAction: vi.fn(),
+  getChecklistAportesMensualesAction: vi.fn(),
+  getMovimientosFondoReservaAction: vi.fn(),
+  registrarAportesMensualesAction: vi.fn(),
+  registrarAporteIndividualAction: vi.fn(),
+  registrarMovimientoFondoReservaAction: vi.fn(),
+  refresh: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/session", () => ({
@@ -11,17 +19,100 @@ vi.mock("@/lib/auth/session", () => ({
   requerirSesion: mocks.requerirSesion,
 }));
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    refresh: mocks.refresh,
+    push: vi.fn(),
+  }),
+}));
+
+vi.mock("@/app/actions/aportes", () => ({
+  getResumenCooperativaAction: mocks.getResumenCooperativaAction,
+  getMisAportesAction: mocks.getMisAportesAction,
+  getChecklistAportesMensualesAction: mocks.getChecklistAportesMensualesAction,
+  getMovimientosFondoReservaAction: mocks.getMovimientosFondoReservaAction,
+  registrarAportesMensualesAction: mocks.registrarAportesMensualesAction,
+  registrarAporteIndividualAction: mocks.registrarAporteIndividualAction,
+  registrarMovimientoFondoReservaAction: mocks.registrarMovimientoFondoReservaAction,
+}));
+
 import UsuarioDashboardPage from "./usuario/page";
 import SocioDashboardPage from "./socio/page";
 import ComiteDashboardPage from "./comite/page";
 import AdminDashboardPage from "./admin/page";
 
+function configurarRespuestasOk() {
+  mocks.getResumenCooperativaAction.mockResolvedValue({
+    ok: true,
+    data: {
+      total_aportes: 177_120_000,
+      cartera_activa: 45_000_000,
+      intereses_cobrados: 8_500_000,
+      fondo_reserva: 2_400_000,
+      efectivo_disponible: 143_220_000,
+    },
+  });
+  mocks.getMisAportesAction.mockResolvedValue({
+    ok: true,
+    data: {
+      total_aportes: 14_760_000,
+      aportes: [
+        {
+          id: "a1",
+          socio_id: "s2",
+          anio: 2026,
+          mes: 1,
+          tipo: "MENSUAL",
+          monto: 150_000,
+          fecha_pago: "2026-01-05",
+          observaciones: null,
+        },
+      ],
+    },
+  });
+  mocks.getChecklistAportesMensualesAction.mockImplementation(
+    async (anio: number | string, mes: number | string) => ({
+      ok: true,
+      data: {
+        anio: Number(anio),
+        mes: Number(mes),
+        cuota_sugerida: 150_000,
+        socios: [
+          {
+            socio_id: "11111111-1111-4111-8111-111111111111",
+            nombre_completo: "Socio Uno",
+            identificacion: "1000000001",
+            pagado: false,
+            aporte_id: null,
+            monto: null,
+            fecha_pago: null,
+          },
+        ],
+        total_pagados: 0,
+        total_pendientes: 1,
+      },
+    }),
+  );
+  mocks.getMovimientosFondoReservaAction.mockResolvedValue({
+    ok: true,
+    data: { movimientos: [] },
+  });
+}
+
+function expectCeroLlamadasAportes() {
+  expect(mocks.getResumenCooperativaAction).not.toHaveBeenCalled();
+  expect(mocks.getMisAportesAction).not.toHaveBeenCalled();
+  expect(mocks.getChecklistAportesMensualesAction).not.toHaveBeenCalled();
+  expect(mocks.getMovimientosFondoReservaAction).not.toHaveBeenCalled();
+}
+
 describe("páginas protegidas por rol", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    configurarRespuestasOk();
   });
 
-  it("/usuario exige acceso a /usuario y renderiza el panel", async () => {
+  it("/usuario exige acceso a /usuario y no consulta ni renderiza ningún dato de aportes", async () => {
     mocks.requerirRolParaRuta.mockResolvedValue({
       userId: "u1",
       socioId: "s1",
@@ -33,9 +124,13 @@ describe("páginas protegidas por rol", () => {
     expect(mocks.requerirRolParaRuta).toHaveBeenCalledWith("/usuario");
     expect(html).toContain("Ana Usuario");
     expect(html).toContain("Mis Préstamos Activos");
+    expect(html).not.toContain('id="aportes"');
+    expect(html).not.toContain('id="resumen-cooperativa"');
+    expect(html).not.toContain('id="aportes-mensuales"');
+    expectCeroLlamadasAportes();
   });
 
-  it("/socio exige acceso a /socio y renderiza el panel", async () => {
+  it("/socio consulta solo aportes propios y resumen cooperativo y muestra ambos", async () => {
     mocks.requerirRolParaRuta.mockResolvedValue({
       userId: "u2",
       socioId: "s2",
@@ -46,9 +141,18 @@ describe("páginas protegidas por rol", () => {
     const html = renderToString(await SocioDashboardPage());
     expect(mocks.requerirRolParaRuta).toHaveBeenCalledWith("/socio");
     expect(html).toContain("Historial de Aportes Mensuales");
+    expect(html).toContain('id="aportes"');
+    expect(html).toContain('id="resumen-cooperativa"');
+    expect(html).toContain("$14.760.000");
+    expect(html).toContain("$177.120.000");
+    expect(html).not.toContain('id="aportes-mensuales"');
+    expect(mocks.getResumenCooperativaAction).toHaveBeenCalledTimes(1);
+    expect(mocks.getMisAportesAction).toHaveBeenCalledTimes(1);
+    expect(mocks.getChecklistAportesMensualesAction).not.toHaveBeenCalled();
+    expect(mocks.getMovimientosFondoReservaAction).not.toHaveBeenCalled();
   });
 
-  it("/comite exige acceso a /comite y renderiza el panel", async () => {
+  it("/comite (rol SOCIO esComite) incluye votos pendientes y sus aportes sin consultas ADMIN", async () => {
     mocks.requerirRolParaRuta.mockResolvedValue({
       userId: "u3",
       socioId: "s3",
@@ -59,9 +163,16 @@ describe("páginas protegidas por rol", () => {
     const html = renderToString(await ComiteDashboardPage());
     expect(mocks.requerirRolParaRuta).toHaveBeenCalledWith("/comite");
     expect(html).toContain("Votos Pendientes de Préstamos");
+    expect(html).toContain('id="votos-pendientes"');
+    expect(html).toContain("$14.760.000");
+    expect(html).not.toContain('id="aportes-mensuales"');
+    expect(mocks.getResumenCooperativaAction).toHaveBeenCalledTimes(1);
+    expect(mocks.getMisAportesAction).toHaveBeenCalledTimes(1);
+    expect(mocks.getChecklistAportesMensualesAction).not.toHaveBeenCalled();
+    expect(mocks.getMovimientosFondoReservaAction).not.toHaveBeenCalled();
   });
 
-  it("/admin exige acceso a /admin y renderiza el panel", async () => {
+  it("/admin consulta checklist, resumen, aportes propios y fondo de reserva y renderiza los módulos", async () => {
     mocks.requerirRolParaRuta.mockResolvedValue({
       userId: "u4",
       socioId: "s4",
@@ -72,5 +183,36 @@ describe("páginas protegidas por rol", () => {
     const html = renderToString(await AdminDashboardPage());
     expect(mocks.requerirRolParaRuta).toHaveBeenCalledWith("/admin");
     expect(html).toContain("Gestión de Socios y Novedades");
+    expect(html).toContain('id="aportes-mensuales"');
+    expect(html).toContain('id="resumen-cooperativa"');
+    expect(html).toContain('id="aportes"');
+    expect(html).toContain("Registrar todos los pendientes");
+    expect(html).toContain("$177.120.000");
+    expect(html).toContain("$14.760.000");
+    expect(mocks.getResumenCooperativaAction).toHaveBeenCalledTimes(1);
+    expect(mocks.getMisAportesAction).toHaveBeenCalledTimes(1);
+    expect(mocks.getChecklistAportesMensualesAction).toHaveBeenCalledTimes(1);
+    expect(mocks.getMovimientosFondoReservaAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("las páginas no explotan si falla la consulta del resumen y muestran alerta en español", async () => {
+    mocks.requerirRolParaRuta.mockResolvedValue({
+      userId: "u2",
+      socioId: "s2",
+      nombreCompleto: "Ana Socia",
+      rol: "SOCIO",
+      esComite: false,
+    });
+    mocks.getResumenCooperativaAction.mockResolvedValue({
+      ok: false,
+      error: "No está disponible el resumen consolidado en este momento.",
+    });
+
+    const html = renderToString(await SocioDashboardPage());
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(
+      "No está disponible el resumen consolidado en este momento.",
+    );
+    expect(html).toContain("$14.760.000");
   });
 });
