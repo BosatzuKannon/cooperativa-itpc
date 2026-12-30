@@ -26,10 +26,12 @@ export {
 } from "./auth";
 
 export {
+  crearPrestamoRequestSchema,
   crearYDesembolsarPrestamoSchema,
   overridePrestamoSchema,
   solicitarPrestamoSchema,
   votarPrestamoSchema,
+  type CrearPrestamoRequestDatos,
   type CrearYDesembolsarPrestamoDatos,
   type OverridePrestamoDatos,
   type SolicitarPrestamoDatos,

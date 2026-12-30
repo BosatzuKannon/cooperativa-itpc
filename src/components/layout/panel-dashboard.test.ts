@@ -9,6 +9,12 @@ import type {
   ResumenCooperativa,
 } from "@/lib/aportes/tipos";
 
+import type {
+  HistoricoPrestamoItem,
+  MisPrestamosDatos,
+  VotosPendientesDatos,
+} from "@/lib/prestamos/tipos";
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     refresh: vi.fn(),
@@ -24,6 +30,24 @@ vi.mock("@/app/actions/aportes", () => ({
   registrarAportesMensualesAction: vi.fn(),
   registrarAporteIndividualAction: vi.fn(),
   registrarMovimientoFondoReservaAction: vi.fn(),
+}));
+
+vi.mock("@/app/actions/prestamos", () => ({
+  solicitarPrestamoAction: vi.fn(),
+  createLoanRequestAction: vi.fn(),
+  castCommitteeVoteAction: vi.fn(),
+  votarPrestamoAction: vi.fn(),
+  overrideRejectedLoanAction: vi.fn(),
+  overridePrestamoRechazadoAction: vi.fn(),
+  disburseLoanAction: vi.fn(),
+  registerLoanPaymentAction: vi.fn(),
+  marcarPrestamoEnMoraAction: vi.fn(),
+  buscarPersonaPorCedulaAction: vi.fn(),
+  crearYDesembolsarPrestamoAction: vi.fn(),
+  getMisPrestamosAction: vi.fn(),
+  getPrestamoDetalleAction: vi.fn(),
+  getVotosPendientesAction: vi.fn(),
+  getHistoricoSolicitudesAction: vi.fn(),
 }));
 
 import { PanelDashboard } from "./panel-dashboard";
@@ -51,6 +75,77 @@ const MIS_APORTES: MisAportesDatos = {
     },
   ],
 };
+
+const MIS_PRESTAMOS: MisPrestamosDatos = {
+  prestamos: [
+    {
+      id: "p1",
+      socio_id: "s2",
+      monto_solicitado: 500000,
+      saldo_capital: 300000,
+      tasa_interes_mensual: 3,
+      estado: "ACTIVO",
+      motivo_solicitud: "Emergencia",
+      motivo_excepcion: null,
+      fecha_solicitud: "2026-12-01",
+      fecha_desembolso: "2026-12-02",
+      observaciones: null,
+      pagos: [
+        {
+          id: "pg1",
+          prestamo_id: "p1",
+          abono_capital: 200000,
+          pago_intereses: 15000,
+          fecha_pago: "2026-12-20",
+          periodo_interes: "2026-12",
+          observaciones: null,
+        },
+      ],
+      progreso_votos: { total_elegibles: 3, aprobados: 3, rechazados: 0, emitidos: 3 },
+    },
+  ],
+};
+
+const VOTOS_PENDIENTES: VotosPendientesDatos = {
+  prestamos: [
+    {
+      id: "p2",
+      socio_id: "s9",
+      monto_solicitado: 200000,
+      saldo_capital: 0,
+      tasa_interes_mensual: 3,
+      estado: "PENDIENTE_APROBACION",
+      motivo_solicitud: "Salud",
+      motivo_excepcion: null,
+      fecha_solicitud: "2026-12-10",
+      fecha_desembolso: null,
+      observaciones: null,
+      nombre_solicitante: "Socio Nueve",
+      progreso_votos: { total_elegibles: 3, aprobados: 1, rechazados: 0, emitidos: 1 },
+    },
+  ],
+};
+
+const HISTORICO: HistoricoPrestamoItem[] = [
+  {
+    id: "p3",
+    socio_id: "s8",
+    monto_solicitado: 100000,
+    saldo_capital: 0,
+    tasa_interes_mensual: 3,
+    estado: "RECHAZADO",
+    motivo_solicitud: "Viaje",
+    motivo_excepcion: null,
+    fecha_solicitud: "2026-11-01",
+    fecha_desembolso: null,
+    observaciones: null,
+    nombre_solicitante: "Socio Ocho",
+    identificacion: "1000000008",
+    telefono: "3000000008",
+    pagos: [],
+    progreso_votos: { total_elegibles: 3, aprobados: 0, rechazados: 1, emitidos: 1 },
+  },
+];
 
 const CHECKLIST: ChecklistAportesDatos = {
   anio: 2026,

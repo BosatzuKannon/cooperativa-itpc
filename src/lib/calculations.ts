@@ -271,6 +271,37 @@ export function calcularEstadoAprobacion(
   return tallarVotos(elegibles, votos);
 }
 
+export interface ProgresoVotosComite {
+  total_elegibles: number;
+  aprobados: number;
+  rechazados: number;
+  emitidos: number;
+}
+
+export function calcularProgresoVotos(
+  prestamoSocioId: string,
+  miembrosComite: readonly MiembroComite[],
+  votos: readonly VotoEmitido[],
+): ProgresoVotosComite {
+  const elegibles = obtenerMiembrosElegibles(prestamoSocioId, miembrosComite);
+  const elegiblesIds = new Set(elegibles.map((m) => m.perfil_id));
+  const aprobaron = new Set<string>();
+  const rechazaron = new Set<string>();
+
+  for (const voto of votos) {
+    if (!elegiblesIds.has(voto.comite_perfil_id)) continue;
+    if (voto.voto === "APROBADO") aprobaron.add(voto.comite_perfil_id);
+    if (voto.voto === "RECHAZADO") rechazaron.add(voto.comite_perfil_id);
+  }
+
+  return {
+    total_elegibles: elegibles.length,
+    aprobados: aprobaron.size,
+    rechazados: rechazaron.size,
+    emitidos: new Set([...aprobaron, ...rechazaron]).size,
+  };
+}
+
 export interface DatosEvaluacionVoto {
   prestamo: {
     socio_id: string;
@@ -368,6 +399,78 @@ export function overridePrestamoRechazado(
     estado: "APROBADO",
     motivo_excepcion: motivoLimpio.length > 0 ? motivoLimpio : null,
   };
+}
+
+export interface DatosPrestamoParaDesembolso {
+  estado: EstadoPrestamo;
+  monto_solicitado: number;
+}
+
+export interface ResultadoPreparacionDesembolso {
+  estado: "ACTIVO";
+  saldo_capital: number;
+  tasa_interes_mensual: number;
+  fecha_desembolso: string;
+}
+
+function esFechaCalendarioDesembolso(texto: string): boolean {
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto);
+  if (!coincidencia) return false;
+  const anio = Number(coincidencia[1]);
+  const mes = Number(coincidencia[2]);
+  const dia = Number(coincidencia[3]);
+  if (anio < 1900 || anio > 2100) return false;
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  return (
+    fecha.getUTCFullYear() === anio &&
+    fecha.getUTCMonth() === mes - 1 &&
+    fecha.getUTCDate() === dia
+  );
+}
+
+export function prepararDesembolsoPrestamo(
+  datos: DatosPrestamoParaDesembolso,
+  tasa: number | string = TASA_INTERES_MENSUAL_DEFECTO,
+  fechaDesembolso: string,
+): ResultadoPreparacionDesembolso {
+  if (datos.estado !== "APROBADO") {
+    throw new ErrorDominio(
+      "Solo se pueden desembolsar préstamos en estado APROBADO.",
+    );
+  }
+
+  assertEnteroSeguro(datos.monto_solicitado, "el monto solicitado");
+  if (datos.monto_solicitado <= 0) {
+    throw new ErrorDominio(
+      "El monto solicitado del préstamo debe ser mayor que cero.",
+    );
+  }
+
+  const basisPoints = tasaABasisPoints(tasa);
+
+  if (!esFechaCalendarioDesembolso(fechaDesembolso)) {
+    throw new ErrorDominio(
+      "La fecha de desembolso debe tener formato AAAA-MM-DD y ser una fecha válida del calendario.",
+    );
+  }
+
+  return {
+    estado: "ACTIVO",
+    saldo_capital: datos.monto_solicitado,
+    tasa_interes_mensual: Number(basisPoints) / 100,
+    fecha_desembolso: fechaDesembolso,
+  };
+}
+
+export function marcarPrestamoEnMora(datos: {
+  estado: EstadoPrestamo;
+}): { estado: "EN_MORA" } {
+  if (datos.estado !== "ACTIVO") {
+    throw new ErrorDominio(
+      "Solo se pueden marcar como EN_MORA los préstamos que están en estado ACTIVO.",
+    );
+  }
+  return { estado: "EN_MORA" };
 }
 
 export interface DatosResumenCooperativa {
