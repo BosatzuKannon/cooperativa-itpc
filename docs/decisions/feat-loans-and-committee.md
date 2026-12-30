@@ -83,6 +83,11 @@ Cycle 2 (UI) follows the same TDD discipline and is tracked in this same feature
 - Direct create/disburse: validates payload/auth; rejects retired socio; creates new external socio + auth user/profile when missing; cleans up auth user/profile/socio on provisioning failure; disburses existing `APROBADO` loan; inserts and disburses new direct loan.
 - Queries: own-loans detail/progress mapping; detail visibility (owner/admin/eligible committee pending only); pending votes exclude own/already-voted; history admin-only with estado filter validation.
 
+### Cycle 2 - UI flows, components, dashboard wiring
+- **Red:** added src/lib/prestamos/flujos-prestamos.test.ts (confirm/cancel, Zod-before-confirm, Spanish network fallback, committee vote/override/desembolso/pago/mora flows, state filter). Updated src/components/layout/panel-dashboard.test.ts and src/app/(panel)/role-pages.test.ts to mock @/app/actions/prestamos and assert role-scoped loan fetch/render behavior (USUARIO only own loans; SOCIO/COMITE own loans; COMITE pending votes; ADMIN history; no admin/comite-only fetches on non-admin pages).
+- **Green:** implemented src/lib/prestamos/flujos-prestamos.ts (pure orchestrators with injected confirm/action callbacks, client Zod validation, Spanish error mapping). Added loan UI components: formulario-solicitud-prestamo.tsx, seccion-mis-prestamos.tsx (detail/history + admin payment/mora actions), seccion-votos-pendientes.tsx, seccion-historico-solicitudes.tsx (filter/disburse/override), formulario-crear-desembolsar-prestamo.tsx (cedula lookup/autofill + direct create/disburse). Extended PanelDashboard with loan sections (IDs prestamos, solicitar-prestamo, votos-pendientes, crear-prestamo, historico-solicitudes) rendered once per role; wired role pages to fetch getMisPrestamosAction for all roles, getVotosPendientesAction only for committee-eligible users, and getHistoricoSolicitudesAction only for ADMIN, passing server-computed fechaHoyInicial/periodoInicial (no Date.now()/new Date() in client render).
+- **Verification:** targeted UI tests green (role-pages.test.ts, panel-dashboard.test.ts, flujos-prestamos.test.ts); full suite/typegen/tsc/lint/build and CI-equivalent build recorded in the final verification run for this branch.
+
 ## 4. Manual Verification Steps (after Supabase migrations + seed)
 
 ### Demo accounts

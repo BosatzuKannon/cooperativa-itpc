@@ -4,18 +4,28 @@ import {
   type SeccionPanel,
 } from "@/lib/auth/navigation";
 import type { SesionUsuario } from "@/lib/auth/session";
-import { puedeVerResumenCooperativa } from "@/lib/calculations";
+import { puedeVerResumenCooperativa, puedeVotarPrestamo } from "@/lib/calculations";
 import type {
   ChecklistAportesDatos,
   MisAportesDatos,
   MovimientoReservaRegistro,
   ResumenCooperativa,
 } from "@/lib/aportes/tipos";
+import type {
+  HistoricoPrestamoItem,
+  PrestamoConDetalle,
+  VotoPendienteItem,
+} from "@/lib/prestamos/tipos";
 import { ResumenCooperativaSection } from "@/components/aportes/resumen-cooperativa-section";
 import { HistorialAportesSection } from "@/components/aportes/historial-aportes-section";
 import { ChecklistAportesMensuales } from "@/components/aportes/checklist-aportes-mensuales";
 import { FormularioAporteIndividual } from "@/components/aportes/formulario-aporte-individual";
 import { FormularioMovimientoReserva } from "@/components/aportes/formulario-movimiento-reserva";
+import { SeccionMisPrestamos } from "@/components/prestamos/seccion-mis-prestamos";
+import { FormularioSolicitudPrestamo } from "@/components/prestamos/formulario-solicitud-prestamo";
+import { SeccionVotosPendientes } from "@/components/prestamos/seccion-votos-pendientes";
+import { SeccionHistoricoSolicitudes } from "@/components/prestamos/seccion-historico-solicitudes";
+import { FormularioCrearDesembolsarPrestamo } from "@/components/prestamos/formulario-crear-desembolsar-prestamo";
 
 interface PanelDashboardProps {
   sesion: SesionUsuario;
@@ -28,6 +38,13 @@ interface PanelDashboardProps {
   movimientosReserva?: MovimientoReservaRegistro[];
   errorMovimientosReserva?: string | null;
   periodoInicial?: { anio: number; mes: number };
+  fechaHoyInicial?: string;
+  misPrestamos?: PrestamoConDetalle[];
+  errorMisPrestamos?: string | null;
+  votosPendientes?: VotoPendienteItem[];
+  errorVotosPendientes?: string | null;
+  historicoPrestamos?: HistoricoPrestamoItem[];
+  errorHistoricoPrestamos?: string | null;
 }
 
 type BloqueSecciones =
@@ -71,10 +88,18 @@ export function PanelDashboard({
   movimientosReserva = [],
   errorMovimientosReserva = null,
   periodoInicial,
+  fechaHoyInicial = "",
+  misPrestamos = [],
+  errorMisPrestamos = null,
+  votosPendientes = [],
+  errorVotosPendientes = null,
+  historicoPrestamos = [],
+  errorHistoricoPrestamos = null,
 }: PanelDashboardProps) {
   const secciones = obtenerSeccionesPorRol(sesion.rol, sesion.esComite);
   const etiquetaRol = obtenerEtiquetaRol(sesion.rol, sesion.esComite);
   const puedeVerAportes = puedeVerResumenCooperativa(sesion.rol);
+  const puedeVotar = puedeVotarPrestamo(sesion.rol, sesion.esComite);
 
   const periodo = periodoInicial ?? {
     anio: checklistInicial?.anio ?? 2026,
@@ -82,10 +107,15 @@ export function PanelDashboard({
   };
 
   const esModulo = (id: string): boolean => {
+    if (id === "prestamos" || id === "solicitar-prestamo") return true;
     if (puedeVerAportes && (id === "aportes" || id === "resumen-cooperativa")) {
       return true;
     }
-    return sesion.rol === "ADMIN" && id === "aportes-mensuales";
+    if (puedeVotar && id === "votos-pendientes") return true;
+    if (sesion.rol === "ADMIN" && (id === "crear-prestamo" || id === "historico-solicitudes" || id === "aportes-mensuales")) {
+      return true;
+    }
+    return false;
   };
 
   const bloques = agruparSecciones(secciones, esModulo);
@@ -177,6 +207,36 @@ export function PanelDashboard({
               <HistorialAportesSection
                 misAportes={misAportes}
                 errorMisAportes={errorMisAportes}
+              />
+            ) : null}
+
+            {bloque.seccion.id === "prestamos" ? (
+              <SeccionMisPrestamos
+                prestamos={misPrestamos}
+                error={errorMisPrestamos}
+                esAdmin={sesion.rol === "ADMIN"}
+                fechaHoyInicial={fechaHoyInicial}
+                periodoInicial={`${periodo.anio}-${String(periodo.mes).padStart(2, "0")}`}
+              />
+            ) : null}
+
+            {bloque.seccion.id === "solicitar-prestamo" ? (
+              <FormularioSolicitudPrestamo nombreSolicitante={sesion.nombreCompleto} />
+            ) : null}
+
+            {bloque.seccion.id === "votos-pendientes" && puedeVotar ? (
+              <SeccionVotosPendientes prestamos={votosPendientes} error={errorVotosPendientes} />
+            ) : null}
+
+            {bloque.seccion.id === "crear-prestamo" && sesion.rol === "ADMIN" ? (
+              <FormularioCrearDesembolsarPrestamo fechaHoyInicial={fechaHoyInicial} />
+            ) : null}
+
+            {bloque.seccion.id === "historico-solicitudes" && sesion.rol === "ADMIN" ? (
+              <SeccionHistoricoSolicitudes
+                prestamos={historicoPrestamos}
+                error={errorHistoricoPrestamos}
+                fechaHoyInicial={fechaHoyInicial}
               />
             ) : null}
 
