@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  crearPrestamoRequestSchema,
   crearYDesembolsarPrestamoSchema,
   overridePrestamoSchema,
   solicitarPrestamoSchema,
@@ -178,5 +179,88 @@ describe("crearYDesembolsarPrestamoSchema", () => {
         fecha_desembolso: fecha,
       });
     }
+  });
+});
+
+describe("crearPrestamoRequestSchema", () => {
+  const UUID_SOCIO = "11111111-1111-4111-8111-111111111111";
+
+  it("aplica tasa por defecto 3% y motivo null cuando solo se envía monto", () => {
+    expect(crearPrestamoRequestSchema.parse({ monto_solicitado: "1500000" })).toEqual({
+      monto_solicitado: 1_500_000,
+      motivo_solicitud: null,
+      tasa_interes_mensual: 3,
+      socio_id: undefined,
+      identificacion: undefined,
+    });
+  });
+
+  it("acepta socio_id UUID, cédula identificacion y tasa editable para ADMIN", () => {
+    expect(
+      crearPrestamoRequestSchema.parse({
+        monto_solicitado: 2_500_000,
+        motivo_solicitud: "  Insumos de trabajo ",
+        tasa_interes_mensual: "2.50",
+        socio_id: UUID_SOCIO,
+        identificacion: "1000000099",
+      }),
+    ).toEqual({
+      monto_solicitado: 2_500_000,
+      motivo_solicitud: "Insumos de trabajo",
+      tasa_interes_mensual: 2.5,
+      socio_id: UUID_SOCIO,
+      identificacion: "1000000099",
+    });
+  });
+
+  it("normaliza cadenas vacías de socio_id e identificacion a undefined", () => {
+    const parsed = crearPrestamoRequestSchema.parse({
+      monto_solicitado: 500_000,
+      socio_id: "   ",
+      identificacion: "",
+      tasa_interes_mensual: "",
+    });
+    expect(parsed.socio_id).toBeUndefined();
+    expect(parsed.identificacion).toBeUndefined();
+    expect(parsed.tasa_interes_mensual).toBe(3);
+  });
+
+  it("descarta campos de asignación masiva como estado, saldo_capital o rol", () => {
+    const parsed = crearPrestamoRequestSchema.parse({
+      monto_solicitado: 1_000_000,
+      estado: "ACTIVO",
+      saldo_capital: 999_999_999,
+      rol: "ADMIN",
+      motivo_excepcion: "inyectado",
+    });
+    expect(parsed).not.toHaveProperty("estado");
+    expect(parsed).not.toHaveProperty("saldo_capital");
+    expect(parsed).not.toHaveProperty("rol");
+    expect(parsed).not.toHaveProperty("motivo_excepcion");
+  });
+
+  it("rechaza entradas inválidas con mensajes exclusivamente en español", () => {
+    esperarFalloEnEspanol(crearPrestamoRequestSchema, { monto_solicitado: 0 });
+    esperarFalloEnEspanol(crearPrestamoRequestSchema, { monto_solicitado: "10.5" });
+    esperarFalloEnEspanol(crearPrestamoRequestSchema, {
+      monto_solicitado: 100_000,
+      tasa_interes_mensual: "1.234",
+    });
+    esperarFalloEnEspanol(crearPrestamoRequestSchema, {
+      monto_solicitado: 100_000,
+      tasa_interes_mensual: -0.5,
+    });
+    esperarFalloEnEspanol(crearPrestamoRequestSchema, {
+      monto_solicitado: 100_000,
+      socio_id: "no-es-uuid",
+    });
+    esperarFalloEnEspanol(crearPrestamoRequestSchema, {
+      monto_solicitado: 100_000,
+      identificacion: "12ab",
+    });
+    esperarFalloEnEspanol(crearPrestamoRequestSchema, {
+      monto_solicitado: 100_000,
+      motivo_solicitud: "x".repeat(501),
+    });
   });
 });
